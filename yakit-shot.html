@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Yakit · 发包界面演示</title>
+<style>
+  :root {
+    color-scheme: light;
+    --orange:#f28c45; --orange-ink:#fef5ee; --paper:#fff; --panel:#eef0f3;
+    --border:#e6e8ec; --chip:#d9dde4; --gutter:#9ca3b1; --muted:#868c97;
+    --ink:#353639; --code:#5b5d64; --blue:#286bc5; --line-focus:#e6e8ec;
+    --mono:Menlo, "DejaVu Sans Mono", Consolas, monospace;
+    --ui:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#fff }
+  body { font:12px var(--ui); color:var(--ink); -webkit-font-smoothing:antialiased; }
+  button,input,textarea { font:inherit; color:inherit }
+  button { display:inline-flex; align-items:center; justify-content:center; padding:0; border:0; background:none; white-space:nowrap; cursor:pointer }
+  button:hover:not([aria-disabled="true"]) { filter:brightness(.98) }
+  button[aria-disabled="true"] { cursor:default }
+  button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline:1px solid var(--orange); outline-offset:1px }
+  .stage { width:1489px; height:656px; position:absolute; inset:0 auto auto 0; transform:scale(var(--zoom,1)); transform-origin:top left; }
+  .window { position:absolute; inset:0; overflow:hidden; background:var(--paper); }
+  .window::before { content:""; position:absolute; left:17px; right:0; top:0; height:3px; background:#f8f9fa; border-bottom:1px solid var(--border) }
+  .window::after { content:""; position:absolute; z-index:3; pointer-events:none; width:86%; left:4%; bottom:-22px; height:44px; background:radial-gradient(ellipse at center,rgba(0,0,0,.17) 50%,transparent 74%); filter:blur(12px); }
+  .edge { position:absolute; inset:3px auto 0 0; width:3px; background:linear-gradient(#9ca3b1 68px,var(--panel) 68px); border-right:1px solid var(--border); }
+  .top { position:absolute; left:19px; top:15px; right:10px; height:28px; display:flex; align-items:center; gap:4px; }
+  .top-right { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .sep { width:1px; height:13px; background:var(--border); flex:none }
+  .ico { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; width:14px; height:14px; display:block; flex:none }
+  .ico.bigger { width:18px; height:18px }
+  .ico.tiny { width:10px; height:10px }
+  .icon-box { background:var(--paper); border:1px solid var(--border); border-radius:4px; width:26px; height:24px; color:var(--muted) }
+  .icon-box.orange { border-color:var(--orange); color:var(--orange-ink); }
+  .send { width:88px; height:28px; font-size:14px; font-weight:600; gap:5px; }
+  .send .ico { width:12px; height:12px; }
+  .orange { background:var(--orange); color:var(--orange-ink); border-radius:4px; }
+  .ai { width:32px; height:28px; border-radius:4px; background:linear-gradient(132deg,#96e1cb 0%,#d4ebe0 48%,#ffe4d5 86%); }
+  .ai svg,.chrome svg { display:block }
+  .target { width:28px; height:28px; }
+  .tls { display:flex; gap:6px; align-items:center; cursor:pointer; font-size:12px }
+  .tls input { appearance:none; width:16px; height:16px; margin:0; background:#fff; border:1px solid var(--border); border-radius:4px }
+  .tls input:checked { display:grid; place-items:center; background:var(--orange); border-color:#fac29e; }
+  .tls input:checked::after { content:""; width:8px; height:4px; border:solid white; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg); }
+  .history { gap:5px; color:var(--orange); margin-left:2px; font-weight:500; }
+  .examples { color:var(--muted); text-decoration:underline; gap:3px; }
+  .top-right .plain-help { color:var(--muted); margin-right:-2px }
+  .desk { position:absolute; left:19px; right:10px; top:55px; bottom:11px; display:grid; grid-template-columns:minmax(0,726fr) 8px minmax(0,704fr) 22px }
+  .pane { border:1px solid var(--border); position:relative; display:grid; grid-template-rows:32px minmax(0,1fr); min-width:0; min-height:0; overflow:hidden; }
+  .pane.request { border-radius:4px 0 0 4px; grid-column:1; }
+  .pane.response { grid-column:3; border-right:0; }
+  .pane.expanded { grid-column:1 / 4; }
+  .bar { position:relative; background:#fff; white-space:nowrap; }
+  .bar-title { position:absolute; left:12px; height:32px; top:0; display:flex; align-items:center; font-weight:650; letter-spacing:.1px; }
+  .tools { position:absolute; top:6px; bottom:6px; right:12px; display:flex; gap:4px; align-items:center }
+  .tools.response-tools { right:12px; gap:2px; }
+  .tools .text { height:20px; border-radius:4px; padding:0 7px; }
+  .tools .gray { background:var(--panel) }
+  .tools .outline { border:1px solid var(--border); }
+  .tools .strong { font-weight:600; }
+  .tools .mini-button { width:20px; height:20px; flex:none }
+  .tools .arrows { height:20px; display:flex; align-items:center; margin-right:-2px; color:#bdc6d2; }
+  .arrows .ico { stroke-width:2 }
+  .arrows button:not([aria-disabled="true"]) { color:var(--ink); }
+  .tools .expand { margin-left:2px; }
+  .tools .expand .ico { width:12px; height:12px; }
+  .split { display:flex; width:64px; height:20px; overflow:hidden; }
+  .split .text { padding:0; border-radius:0; width:47px }
+  .split .menu { width:17px; border-left:1px solid var(--orange-ink) }
+  .split .menu .ico { width:11px; height:11px }
+  .metrics { position:absolute; left:12px; top:6px; height:20px; display:flex; align-items:stretch; gap:10px; font-weight:650; letter-spacing:.2px; }
+  .badge { display:flex; align-items:center; padding:0 6px; border:1px solid var(--border); border-radius:4px; background:var(--panel); color:var(--muted) }
+  .badge.meter { min-width:137.5px; justify-content:center; font-weight:600; letter-spacing:.04px; }
+  .badge.protocol { width:45px; justify-content:center; }
+  .response-tools .local-search,.response-tools .note { border:1px solid var(--border); border-radius:4px; color:var(--muted) }
+  .response-tools .local-search .ico { width:13px; height:13px; }
+  .response-tools .sep { margin:0 6px }
+  .response-tools .chrome { margin:0 6px 0 0; width:20px; }
+  .response-tools .note { margin-left:6px; background:#f7f8f9; color:var(--orange) }
+  .response-tools .expand { margin-left:4px; }
+  .encoding { gap:5px; }
+  .encoding .ico { width:10px; height:10px }
+  .side { grid-column:4; grid-row:1; border:1px solid var(--border); border-left:0; border-radius:0 4px 4px 0; box-shadow:inset .5px 0 var(--border); }
+  .side-tab { width:21px; height:66px; border:1px solid #ffc9a9; border-left:0; border-radius:0 3px 3px 0; color:var(--orange-ink); background:var(--orange); display:flex; flex-direction:column; line-height:12px }
+  .side-tab.ai-side { writing-mode:vertical-rl; flex-direction:row; height:54px; margin-top:4px; border-color:var(--border); color:#bdc5d1; background:#f7f8f9; }
+  .editor { position:relative; overflow:hidden; background:var(--panel); --gutter-w:80px; --rail-w:14px; --map-w:0px; }
+  .response .editor { --gutter-w:62px; --map-w:83px; }
+  .scroll { position:absolute; inset:0 calc(var(--rail-w) + var(--map-w)) 0 0; overflow:auto; scrollbar-width:none; overscroll-behavior:contain; }
+  .request .scroll { background:linear-gradient(var(--panel) 190px,#eff0f3 250px) 80px 0 / calc(100% - 80px) 100% no-repeat; }
+  .scroll::-webkit-scrollbar { display:none }
+  .lines,.raw { font:12px/18px var(--mono); color:var(--code); font-variant-ligatures:none; tab-size:2; }
+  .row { display:grid; grid-template-columns:var(--gutter-w) minmax(0,1fr); min-height:18px; }
+  .num { text-align:right; padding-right:26px; color:var(--gutter); user-select:none; position:relative; }
+  .row.current .num { color:#fa8b39; }
+  .row.current .cell { background:var(--line-focus); }
+  .cell { min-width:0; position:relative; }
+  .fragment { white-space:pre-wrap; overflow-wrap:anywhere; min-height:18px; }
+  .fragment.hanging { padding-left:var(--indent); text-indent:calc(-1 * var(--indent)); }
+  .fragment.hanging span { text-indent:0; }
+  .fold { position:absolute; right:5px; top:4px; width:11px; height:10px; color:var(--muted); }
+  .fold .ico { width:11px; height:11px; }
+  .fold[aria-expanded="false"] { transform:rotate(-90deg) }
+  .guides { position:absolute; top:0; bottom:0; left:0; width:30px; pointer-events:none; }
+  .guides i { position:absolute; top:0; bottom:0; border-left:1px solid #bdc5cf; }
+  .spaces { background:transparent; position:relative; }
+  .spaces::after { content:attr(data-dots); position:absolute; top:0; left:0; color:var(--gutter); pointer-events:none; user-select:none; }
+  .header { color:var(--blue); }
+  .symbol { color:var(--ink); }
+  .heavy,.method,.version,.json-key,.json-value,.html-warm,.mime-json,.query-key,.query-value,.json-escape { font-weight:700; }
+  .method { color:#db5b5b; }
+  .version { color:#329765; }
+  .mime-json { color:#3e8d86; }
+  .json-key { color:#649300; }
+  .json-value { color:#9c6cff; }
+  .html-warm,.query-key { color:#d36900; }
+  .query-value { color:#a93daa; }
+  .json-escape { color:#a65a3a; }
+  .hint { display:inline-block; vertical-align:baseline; background:var(--chip); border-radius:3px; line-height:16px; margin-left:2px; padding:0 4px; color:var(--muted); user-select:none; }
+  .host-hint { margin-right:7.22px; }
+  .rail { position:absolute; right:0; width:var(--rail-w); top:0; bottom:0; box-shadow:inset .5px 0 #d0d1d2; background:#eff0f3; }
+  .marker { position:absolute; inset:0 0 auto .5px; height:2px; background:#6d6e70; }
+  .request .marker::after { content:""; position:absolute; top:2px; left:0; width:6.5px; height:17px; background:#adadae; }
+  .minimap { position:absolute; inset:0 var(--rail-w) 0 auto; width:var(--map-w); overflow:hidden; background:#eff0f3; user-select:none; }
+  .mini-lines { position:absolute; top:0; left:4px; width:544px; transform:scale(.145,.111); transform-origin:top left; pointer-events:none; }
+  .mini-lines .row { display:block; }
+  .mini-lines .num,.mini-lines .guides,.mini-lines .hint { display:none; }
+  .mini-lines .row.current .cell { background:none; }
+  .raw { position:absolute; z-index:2; inset:0 var(--rail-w) 0 0; border:0; padding:6px 12px; resize:none; background:var(--panel); outline:none; }
+  .editor.editing { box-shadow:inset 0 0 0 1px var(--orange); }
+  .message { position:absolute; z-index:5; top:50px; left:50%; transform:translateX(-50%); border:1px solid var(--border); border-radius:5px; background:white; padding:8px 13px; box-shadow:0 3px 12px #2025331a; white-space:nowrap }
+</style>
+</head>
+<body>
+<main class="stage" aria-label="Yakit 发包界面演示">
+  <div class="window">
+    <div class="edge" aria-hidden="true"></div>
+    <header class="top" aria-label="操作栏">
+      <button class="send orange" data-do="send" title="发送（仅演示，不联网）">发送 <i data-icon="bolt"></i><i data-icon="enter"></i></button>
+      <button class="ai" title="AI（展示）" aria-label="AI" aria-disabled="true">
+        <svg viewBox="0 0 32 28" width="32" height="28" aria-hidden="true"><defs><linearGradient id="ai-ink" x2="1" y2="1"><stop stop-color="#de9f66"/><stop offset="1" stop-color="#0ba777"/></linearGradient></defs><path fill="none" stroke="url(#ai-ink)" stroke-width=".9" d="m10.5 20 3.1-11 1.2.1 3 10.9m-6.2-3.7h5.2m3.3-4.1V20"/><path fill="url(#ai-ink)" d="m20.1 5.6.8 1.9 2 .9-2 .8-.8 1.9-.8-1.9-2-.8 2-.9zm2.9 5.1.3.8.8.4-.8.3-.3.8-.3-.8-.8-.3.8-.4z"/></svg>
+      </button>
+      <button class="icon-box target" title="匹配配置（展示）" aria-label="匹配配置" aria-disabled="true"><i data-icon="target" data-size="bigger"></i></button>
+      <label class="tls">HTTPS <input aria-label="HTTPS" type="checkbox" checked></label>
+      <span class="sep"></span>
+      <button class="history" data-do="reset" title="恢复截图样例"><i data-icon="clock"></i>历史</button>
+      <button class="examples" title="爆破示例（界面展示）" aria-disabled="true">爆破示例 <i data-icon="help" data-size="tiny"></i></button>
+      <div class="top-right">
+        <button class="plain-help" data-do="help" aria-label="演示说明" title="演示说明"><i data-icon="help"></i></button>
+        <button class="icon-box" title="分享（展示）" aria-label="分享" aria-disabled="true"><i data-icon="share"></i></button>
+        <button class="icon-box" title="导出（展示）" aria-label="导出" aria-disabled="true"><i data-icon="export"></i></button>
+        <button class="icon-box" title="导入（展示）" aria-label="导入" aria-disabled="true"><i data-icon="import"></i></button>
+        <span class="sep"></span>
+        <button class="icon-box" title="切换（展示）" aria-label="切换" aria-disabled="true"><i data-icon="switch"></i></button>
+        <button class="icon-box orange" title="编辑两侧原始报文" data-do="edit" data-side="request" aria-label="编辑请求报文"><i data-icon="source" data-size="bigger"></i></button>
+      </div>
+    </header>
+    <div class="desk">
+      <section class="pane request" data-side="request" aria-label="请求包">
+        <div class="bar">
+          <span class="bar-title">Request</span>
+          <div class="tools">
+            <div class="arrows">
+              <button class="mini-button" aria-label="恢复截图请求包" title="恢复截图请求包" data-do="reset-request"><i data-icon="prev"></i></button>
+              <button class="mini-button" aria-label="下一条" aria-disabled="true"><i data-icon="next"></i></button>
+            </div>
+            <button class="text gray" style="width:64px" aria-disabled="true" title="隐私模式（展示）">隐私模式</button>
+            <button class="text gray" style="width:40px" data-do="hex">HEX</button>
+            <button class="text outline strong" style="width:36px" data-do="pretty">美化</button>
+            <div class="split orange">
+              <button class="text strong" title="热加载（展示）" aria-disabled="true">热加载</button>
+              <button class="menu" aria-label="热加载选项" aria-disabled="true"><i data-icon="down"></i></button>
+            </div>
+            <button class="text orange strong" style="width:58px" data-do="edit" title="在本地替换请求包">构造请求</button>
+            <button class="mini-button expand" data-do="expand" aria-label="展开请求包"><i data-icon="expand"></i></button>
+          </div>
+        </div>
+        <div class="editor">
+          <div class="scroll" tabindex="0" aria-label="请求包，双击或按回车编辑"><div class="lines"></div></div>
+          <div class="rail" aria-hidden="true"><div class="marker"></div></div>
+          <textarea class="raw" aria-label="原始请求包" spellcheck="false" autocapitalize="off" autocomplete="off" hidden></textarea>
+        </div>
+      </section>
+      <section class="pane response" data-side="response" aria-label="返回包">
+        <div class="bar">
+          <div class="metrics" role="status" title="返回包按输入文本计算 UTF-8 字节数，耗时为模拟值"><span class="badge protocol">https</span><span class="badge meter"></span></div>
+          <div class="tools response-tools">
+            <button class="text orange" style="width:40px" data-do="pretty">美化</button>
+            <button class="text gray" style="width:40px" data-do="hex">HEX</button>
+            <button class="text orange encoding" style="width:52px;margin-left:2px" aria-disabled="true" title="编码（展示）">编码 <i data-icon="down"></i></button>
+            <button class="mini-button local-search" aria-label="查找" data-do="search"><i data-icon="search"></i></button>
+            <span class="sep"></span>
+            <button class="chrome" title="浏览器（展示）" aria-label="浏览器" aria-disabled="true">
+              <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="#ea4335" d="M12 0a12 12 0 0 1 10.4 6h-10.3a6 6 0 0 0-5.2 3L3.6 3.5A12 12 0 0 1 12 0Z"/><path fill="#fbbc05" d="M22.9 7A12 12 0 0 1 12.1 24l5.2-9a6 6 0 0 0-.9-8Z"/><path fill="#34a853" d="M11 24A12 12 0 0 1 2.8 4.4l5.1 8.9a6 6 0 0 0 6.9 4.3Z"/><circle cx="12" cy="12" r="4.5" fill="#4285f4"/></svg>
+            </button>
+            <button class="text orange strong" style="width:36px" data-do="edit" title="在本地替换返回包">详情</button>
+            <button class="mini-button note" aria-label="编辑返回原文" data-do="edit"><i data-icon="note"></i></button>
+            <button class="mini-button expand" data-do="expand" aria-label="展开返回包"><i data-icon="expand"></i></button>
+          </div>
+        </div>
+        <div class="editor">
+          <div class="scroll" tabindex="0" aria-label="返回包，双击或按回车编辑"><div class="lines"></div></div>
+          <div class="minimap" aria-hidden="true"><div class="lines mini-lines"></div></div>
+          <div class="rail" aria-hidden="true"><div class="marker"></div></div>
+          <textarea class="raw" aria-label="原始返回包" spellcheck="false" autocapitalize="off" autocomplete="off" hidden></textarea>
+        </div>
+      </section>
+      <aside class="side" aria-label="模式">
+        <button class="side-tab" title="手动发包（本地界面演示）" data-do="help"><span>手</span><span>动</span><span>发</span><span>包</span></button>
+        <button class="side-tab ai-side" title="AI 发包（展示）" aria-disabled="true">AI发包</button>
+      </aside>
+    </div>
+    <div class="message" role="status" hidden></div>
+  </div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (query, root = document) => root.querySelector(query);
+  const $$ = (query, root = document) => Array.from(root.querySelectorAll(query));
+
+  const icons = {
+    bolt:'<path d="M2 4h6l7 15h6M15 4h6"/>',
+    enter:'<path d="M20 3v10H4m0 0 5-5m-5 5 5 5"/>',
+    target:'<path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3m4-4h10"/>',
+    clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l3 2"/>',
+    help:'<circle cx="12" cy="12" r="10"/><path d="M8.8 9a3.2 3.2 0 1 1 5.2 2.5c-1.3.9-2 1.4-2 2.8m0 3h.01"/>',
+    share:'<circle cx="5" cy="12" r="3.4"/><circle cx="19" cy="5" r="3.4"/><circle cx="19" cy="19" r="3.4"/><path d="m8 10.5 8-4m-8 7 8 4"/>',
+    export:'<path d="M7 8H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-3M12 15V1m-4 4 4-4 4 4"/>',
+    import:'<path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5M22 3c-7 1-10 4-10 13m-5-5 5 5 5-5"/>',
+    switch:'<path d="M7 6h14m-5-5 5 5-5 5m1 7H3m5-5-5 5 5 5"/>',
+    source:'<path d="m6 8-4 4 4 4m12-8 4 4-4 4m-3-11L9 19"/>',
+    prev:'<path d="m15 4-8 8 8 8"/>',
+    next:'<path d="m9 4 8 8-8 8"/>',
+    down:'<path d="m2 7 10 10L22 7"/>',
+    expand:'<path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5m0-13 6 6m12-6-6 6m6 12-6-6M3 21l6-6"/>',
+    search:'<circle cx="10" cy="10" r="7.8"/><path d="m16 16 6 6"/>',
+    note:'<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-5l-4 4-4-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm3 5h10m-10 4h5"/>'
+  };
+  const icon = (name, size = "") => '<svg class="ico '+size+'" viewBox="0 0 24 24" aria-hidden="true">'+icons[name]+'</svg>';
+  $$("[data-icon]").forEach(el => { el.outerHTML = icon(el.dataset.icon, el.dataset.size); });
+
+  const encodePacket = text => new TextEncoder().encode(text);
+  const defaults = {
+    request: [
+      "POST / HTTP/1.1",
+      "Content-Type: application/json",
+      "Host: www.example.com",
+      "",
+      "{\"key\": \"value\"}"
+    ].join("\n"),
+    response: [
+      "HTTP/1.1 405 Method Not Allowed",
+      "Date: Thu, 17 Dec 2026 07:47:04 GMT",
+      "Content-Type: text/html",
+      "Connection: keep-alive",
+      "Cache-Control: private, max-age=0, no-store, no-cache, must-revalidate, post-check=0, pre-check=0",
+      "Expires: Thu, 01 Jan 1970 00:00:01 GMT",
+      "Referrer-Policy: same-origin",
+      "X-Frame-Options: SAMEORIGIN",
+      "Server: cloudflare",
+      "CF-RAY: a6b4515099be02f9-LAX",
+      "alt-svc: h3=\":443\"; ma=86400",
+      "Content-Length: 664",
+      "",
+      "<!doctype html>",
+      "<html lang=\"en\">",
+      "  <head>",
+      "    <title>Example Domain</title>",
+      "    <link rel=\"icon\" href=\"data:,\" />",
+      "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />",
+      "    <style>",
+      "      body{background:#eee;width:60vw;margin:15vh auto;font-family:system-ui,sans-serif}h1{font-size:1.5em}div{opacity:0.8}a:link,a:visited{color:#348}",
+      "    </style>",
+      "  </head>",
+      "  <body>",
+      "    <div>",
+      "      <h1>Example Domain</h1>",
+      "      <p>",
+      "        This domain is for use in documentation examples without needing",
+      "        permission. Avoid use in operations.",
+      "      </p>",
+      "      <p><a href=\"https://iana.org/domains/example\">Learn more</a></p>",
+      "    </div>",
+      "  </body>",
+      "</html>",
+      ""
+    ].join("\n")
+  };
+  const focusLine = {request:5, response:1};
+  const fancyHeaders = /^(host|authorization|content-length|x-requested-with|user-agent|content-type|origin)$/i;
+  const tls = $(".tls input");
+  let messageTimer, elapsed;
+
+  function node(tag, className, value) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (value != null) element.textContent = value;
+    return element;
+  }
+  function styled(parent, text, className = "") {
+    for (const part of text.split(/( +)/)) {
+      if (!part) continue;
+      if (part[0] === " ") {
+        const space = node("span","spaces",part);
+        space.dataset.dots = "·".repeat(part.length);
+        space.style.color = "transparent";
+        parent.append(space);
+      } else parent.append(className ? node("span",className,part) : part);
+    }
+  }
+  function styleHeader(parent, text, side) {
+    const match = text.match(/^([^:\s]+):( *)(.*)$/);
+    if (!match) return styled(parent,text);
+    const [,name,space,value] = match;
+    const key = name.toLowerCase();
+    if (key === "x-xss-protection") {
+      styled(parent,name.slice(0,6),"header");
+      styled(parent,name.slice(6),"header heavy");
+    } else styled(parent,name,fancyHeaders.test(name) ? "header heavy" : "header");
+
+    const hint = (label, style) => {
+      const badge = node("span","hint "+style,label);
+      badge.setAttribute("aria-hidden","true");
+      parent.append(badge);
+    };
+    if (key === "content-length") hint("auto","");
+    styled(parent,":","symbol heavy");
+    if (side === "request" && key === "host" && space) hint("?","host-hint");
+    else styled(parent,space);
+    if (key === "content-type" && /^application\/json\b/i.test(value)) {
+      styled(parent,value.slice(0,16),"mime-json");
+      styled(parent,value.slice(16));
+    } else styled(parent,value);
+  }
+  function styleQuery(parent, query) {
+    for (const part of query.split(/(&)/)) {
+      const equal = part.indexOf("=");
+      if (equal === -1) styled(parent,part);
+      else {
+        styled(parent,part.slice(0,equal),"query-key");
+        styled(parent,"=");
+        styled(parent,part.slice(equal+1),"query-value");
+      }
+    }
+  }
+  function styleTarget(parent, target) {
+    const start = target.indexOf("?");
+    if (start === -1) return styled(parent,target);
+    styled(parent,target.slice(0,start+1));
+    styleQuery(parent,target.slice(start+1));
+  }
+  function styleJson(parent, text) {
+    const pattern = /"(?:\\.|[^"\\])*"|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g;
+    let i = 0;
+    function punctuation(part) {
+      for (const token of part.split(/([,:])/)) styled(parent,token,token === "," || token === ":" ? "symbol heavy" : "");
+    }
+    for (const match of text.matchAll(pattern)) {
+      punctuation(text.slice(i,match.index));
+      i = match.index+match[0].length;
+      const isKey = match[0][0] === '"' && /^\s*:/.test(text.slice(i));
+      for (const part of match[0].split(/(\\(?:u[\da-fA-F]{4}|.))/)) {
+        if (isKey || part.startsWith("\\")) styled(parent,part,isKey ? "json-key" : "json-escape");
+        else {
+          for (const fragment of part.split(/(,)/)) {
+            styled(parent,fragment,"json-value");
+            if (fragment === ",") parent.append(node("wbr"));
+          }
+        }
+      }
+    }
+    punctuation(text.slice(i));
+  }
+  function lineParts(text, index, panel, inHead, isJson) {
+    const code = node("div","fragment");
+    const {kind} = panel;
+    if (panel.hex) {
+      code.textContent = text;
+      return [code];
+    }
+    if (index === 0 && kind === "request") {
+      const firstLine = text.match(/^(\S+)(\s+)(.*?)(\s+)(HTTP\/\S+)$/);
+      if (firstLine) {
+        const [,method,space,target,tail,version] = firstLine;
+        styled(code,method,"method");
+        styled(code,space);
+        styleTarget(code,target);
+        styled(code,tail);
+        styled(code,version,"version");
+        return [code];
+      }
+    }
+    if (index && inHead) {
+      styleHeader(code,text,kind);
+    } else if (!inHead && isJson) {
+      const indent = text.match(/^ */)[0].length;
+      if (indent && text.length > 70) {
+        code.classList.add("hanging");
+        code.style.setProperty("--indent",Math.min(indent,20)+"ch");
+      }
+      styleJson(code,text);
+    } else if (!inHead && /^\s*</.test(text)) styled(code,text,"html-warm");
+    else styled(code,text);
+    return [code];
+  }
+  function jsonFolds(lines, start) {
+    const ranges = new Map(), stack = [];
+    for (let i = start; i < lines.length; i++) {
+      const text = lines[i].trim();
+      if (/^[\]}]/.test(text) && stack.length) {
+        const from = stack.pop();
+        if (i > from+1) ranges.set(from+1,i+1);
+      }
+      if (text.endsWith("{") || text.endsWith("[")) stack.push(i);
+    }
+    return ranges;
+  }
+  function asHex(text) {
+    const bytes = encodePacket(text);
+    return Array.from({length:Math.ceil(bytes.length/16)},(_,i) => {
+      const chunk = [...bytes.slice(i*16,(i+1)*16)];
+      const hex = chunk.map(b=>b.toString(16).padStart(2,"0")).join(" ").padEnd(47);
+      const print = chunk.map(b=>b>=32 && b<127 ? String.fromCharCode(b) : ".").join("");
+      return (i*16).toString(16).padStart(8,"0")+"  "+hex+"  |"+print+"|";
+    });
+  }
+  const panels = {};
+  for (const kind of ["request","response"]) {
+    const pane = $(".pane."+kind);
+    panels[kind] = {kind,pane,text:defaults[kind],active:focusLine[kind],hex:false,collapsed:new Set(),
+      scroll:$(".scroll",pane), lines:$(".scroll .lines",pane), mini:$(".mini-lines",pane),
+      marker:$(".marker",pane), raw:$(".raw",pane)};
+  }
+  function updateStatus(roll = false) {
+    if (roll || elapsed == null) {
+      const prior = elapsed;
+      elapsed = 100 + Math.floor(Math.random() * (prior == null ? 101 : 100));
+      if (prior != null && elapsed >= prior) elapsed++;
+    }
+    $(".protocol").hidden = !tls.checked;
+    const meter = $(".meter");
+    const next = encodePacket(panels.response.text).length+"bytes / "+elapsed+"ms";
+    if (meter.textContent !== next) meter.textContent = next;
+  }
+  tls.addEventListener("change",() => updateStatus());
+
+  function render(panel,roll = false) {
+    const height = panel.scroll.scrollTop;
+    const lines = panel.hex ? asHex(panel.text) : panel.text.split("\n");
+    const breakLine = lines.indexOf("");
+    const isJson = !panel.hex && breakLine !== -1 &&
+      /^\s*[\[{]/.test(lines.slice(breakLine+1).join("\n"));
+    const foldRanges = isJson ? jsonFolds(lines,breakLine+1) : new Map();
+    const display = document.createDocumentFragment();
+    let hiddenThrough = 0;
+    lines.forEach((text,index) => {
+      const number = index+1;
+      if (number <= hiddenThrough) return;
+      const row = node("div","row"+(number === panel.active ? " current" : ""));
+      row.dataset.line = number;
+      const gutter = node("div","num",number);
+      gutter.setAttribute("aria-hidden","true");
+      const cell = node("div","cell");
+      const hasFold = foldRanges.has(number);
+      if (hasFold) {
+        const button = node("button","fold");
+        button.type = "button";
+        const collapsed = panel.collapsed.has(number);
+        button.setAttribute("aria-label", (collapsed ? "展开" : "折叠")+"第 "+number+" 行");
+        button.setAttribute("aria-expanded",String(!collapsed));
+        button.dataset.fold = number;
+        button.innerHTML = icon("down");
+        gutter.append(button);
+        if (collapsed) hiddenThrough = foldRanges.get(number)-1;
+      }
+      cell.append(...lineParts(text,index,panel,breakLine < 0 || index < breakLine,isJson));
+      if (isJson && !panel.hex && index > breakLine) {
+        const leading = Math.min(text.match(/^ */)[0].length/2,20);
+        const guides = node("div","guides");
+        for (let i=0; i<leading; i++) {
+          const guide = node("i");
+          guide.style.left = (i*14.45)+"px";
+          guides.append(guide);
+        }
+        cell.append(guides);
+      }
+      row.append(gutter,cell);
+      display.append(row);
+    });
+    panel.lines.replaceChildren(display);
+    if (panel.mini) {
+      const miniature = [...panel.lines.children].map(row => {
+        const copy = row.cloneNode(true);
+        $(".num",copy).remove();
+        return copy;
+      });
+      panel.mini.replaceChildren(...miniature);
+      updateStatus(roll);
+    }
+    panel.scroll.scrollTop = height;
+    updateMarker(panel);
+  }
+  function updateMarker(panel) {
+    const scroll = panel.scroll;
+    const scrollable = scroll.scrollHeight - scroll.clientHeight;
+    const activeRow = $('.row[data-line="'+panel.active+'"]',panel.lines);
+    const max = Math.max(0,scroll.clientHeight-2);
+    const position = panel.kind === "request" && activeRow
+      ? activeRow.offsetTop-scroll.scrollTop-1
+      : scrollable > 0 ? max*scroll.scrollTop/scrollable : 0;
+    panel.marker.style.top = Math.max(0,Math.min(position,max))+"px";
+  }
+  function setActive(panel, number) {
+    $(".row.current", panel.lines)?.classList.remove("current");
+    $('.row[data-line="'+number+'"]',panel.lines)?.classList.add("current");
+    panel.active = number;
+    updateMarker(panel);
+  }
+  function edit(panel) {
+    if (!panel.raw.hidden) return;
+    panel.raw.value = panel.text;
+    panel.raw.hidden = false;
+    panel.raw.closest(".editor").classList.add("editing");
+    panel.raw.focus();
+    panel.raw.setSelectionRange(0,0);
+    panel.raw.scrollTop = 0;
+  }
+  function closeEditor(panel, apply) {
+    if (panel.raw.hidden) return;
+    panel.raw.hidden = true;
+    panel.raw.closest(".editor").classList.remove("editing");
+    if (apply && panel.raw.value !== panel.text) replacePacket(panel,panel.raw.value);
+  }
+  function replacePacket(panel, text) {
+    const normalized = text.replace(/\r\n?/g,"\n");
+    const roll = panel.kind === "response" && normalized !== panel.text;
+    panel.text = normalized;
+    panel.hex = false;
+    panel.active = panel.text === defaults[panel.kind] ? focusLine[panel.kind] : 1;
+    panel.collapsed.clear();
+    panel.scroll.scrollTop = 0;
+    render(panel,roll);
+  }
+  function pretty(panel) {
+    const separator = panel.text.indexOf("\n\n");
+    if (separator !== -1) {
+      const body = panel.text.slice(separator+2);
+      try {
+        const formatted = JSON.stringify(JSON.parse(body),null,2);
+        replacePacket(panel,panel.text.slice(0,separator+2)+formatted+(body.endsWith("\n") ? "\n" : ""));
+        return;
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+    }
+    tell("仅格式化 JSON 正文；当前报文保持不变。");
+  }
+  function tell(text) {
+    const box = $(".message");
+    box.textContent = text;
+    box.hidden = false;
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => { box.hidden = true; }, 3200);
+  }
+  function expand(panel) {
+    const other = panels[panel.kind === "request" ? "response" : "request"];
+    const expanded = panel.pane.classList.toggle("expanded");
+    other.pane.hidden = expanded;
+    requestAnimationFrame(() => { updateMarker(panel); updateMarker(other); });
+  }
+  function search(panel) {
+    const term = window.prompt("在报文中查找：");
+    if (!term) return;
+    const offset = panel.text.toLowerCase().indexOf(term.toLowerCase());
+    if (offset < 0) return tell("未找到该内容。");
+    panel.hex = false;
+    panel.collapsed.clear();
+    panel.active = panel.text.slice(0,offset).split("\n").length;
+    render(panel);
+    $(".row.current",panel.lines)?.scrollIntoView({block:"nearest"});
+  }
+
+  for (const panel of Object.values(panels)) {
+    const {scroll,raw} = panel;
+    scroll.addEventListener("scroll",() => updateMarker(panel),{passive:true});
+    scroll.addEventListener("click",event => {
+      const fold = event.target.closest("[data-fold]");
+      if (fold) {
+        const line = +fold.dataset.fold;
+        if (panel.collapsed.has(line)) panel.collapsed.delete(line);
+        else panel.collapsed.add(line);
+        panel.active = line;
+        render(panel);
+        return;
+      }
+      const row = event.target.closest(".row");
+      if (row) setActive(panel,+row.dataset.line);
+    });
+    scroll.addEventListener("dblclick",event => {
+      if (!event.target.closest(".fold")) edit(panel);
+    });
+    scroll.addEventListener("keydown",event => {
+      if (event.target === scroll && event.key === "Enter") {
+        event.preventDefault();
+        edit(panel);
+      }
+    });
+    scroll.addEventListener("paste",event => {
+      event.preventDefault();
+      if (event.clipboardData) replacePacket(panel,event.clipboardData.getData("text/plain"));
+    });
+    raw.addEventListener("blur",() => closeEditor(panel,true));
+    raw.addEventListener("keydown",event => {
+      if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
+        event.preventDefault();
+        closeEditor(panel,event.key !== "Escape");
+        scroll.focus({preventScroll:true});
+      }
+    });
+    if (panel.mini) {
+      panel.mini.parentElement.addEventListener("click",event => {
+        const miniHeight = panel.mini.getBoundingClientRect().height;
+        const fraction = (event.clientY-panel.mini.getBoundingClientRect().top)/miniHeight;
+        scroll.scrollTop = fraction*scroll.scrollHeight-scroll.clientHeight/2;
+      });
+    }
+    render(panel);
+  }
+  document.addEventListener("click",event => {
+    const button = event.target.closest("[data-do]");
+    if (!button) return;
+    const panel = panels[button.dataset.side || button.closest(".pane")?.dataset.side];
+    switch (button.dataset.do) {
+      case "edit": edit(panel); break;
+      case "hex":
+        panel.hex = !panel.hex;
+        render(panel);
+        break;
+      case "expand": expand(panel); break;
+      case "pretty": pretty(panel); break;
+      case "search": search(panel); break;
+      case "send": updateStatus(true); break;
+      case "help": tell("双击任一报文可编辑；点到外侧应用，Esc 取消。页面不联网。"); break;
+      case "reset-request":
+        replacePacket(panels.request,defaults.request);
+        break;
+      case "reset":
+        tls.checked = true;
+        Object.values(panels).forEach(p => replacePacket(p,defaults[p.kind]));
+        tell("已恢复截图样例。");
+        break;
+    }
+  });
+
+  function resize() {
+    const zoom = Math.min(innerWidth/1489,innerHeight/656);
+    const stage = $(".stage");
+    stage.style.setProperty("--zoom",zoom);
+    stage.style.width = innerWidth/zoom+"px";
+    stage.style.height = innerHeight/zoom+"px";
+    Object.values(panels).forEach(updateMarker);
+  }
+  window.addEventListener("resize",resize,{passive:true});
+  resize();
+})();
+</script>
+</body>
+</html>
